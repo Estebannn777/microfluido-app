@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Microfluidic Lab Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.0/firebase.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: 'Segoe UI', sans-serif;
+    background: #0f172a;
+    color: white;
+  }
+  .container {
+    display: grid;
+    grid-template-columns: 280px 1fr;
+    height: 100vh;
+    gap: 16px;
+    padding: 16px;
+  }
+  .panel {
+    background: #1e293b;
+    border-radius: 20px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow-y: auto;
+  }
+  .temp-principal {
+    font-size: 52px;
+    font-weight: bold;
+    text-align: center;
+    color: #38bdf8;
+  }
+  .temp-label {
+    text-align: center;
+    font-size: 12px;
+    color: #94a3b8;
+    margin-top: -8px;
+  }
+  .sensores-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .sensor-card {
+    background: #0f172a;
+    border-radius: 12px;
+    padding: 10px;
+    text-align: center;
+  }
+  .sensor-card .valor {
+    font-size: 22px;
+    font-weight: bold;
+  }
+  .sensor-card .nombre {
+    font-size: 11px;
+    color: #94a3b8;
+  }
+  .pwm-bar-container {
+    background: #0f172a;
+    border-radius: 12px;
+    padding: 10px;
+  }
+  .pwm-label {
+    font-size: 12px;
+    color: #94a3b8;
+    margin-bottom: 4px;
+  }
+  .pwm-bar {
+    height: 10px;
+    border-radius: 5px;
+    transition: width 0.5s;
+    width: 0%;
+  }
+  .bar-calor { background: #ef4444; }
+  .bar-frio  { background: #3b82f6; }
+  .error-display {
+    text-align: center;
+    font-size: 13px;
+    color: #94a3b8;
+  }
+  .divider {
+    border: none;
+    border-top: 1px solid #334155;
+    margin: 4px 0;
+  }
+  .input-group {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  input[type=number] {
+    flex: 1;
+    padding: 10px;
+    border-radius: 10px;
+    border: 1px solid #334155;
+    background: #0f172a;
+    color: white;
+    font-size: 16px;
+  }
+  .btn {
+    padding: 10px 16px;
+    border: none;
+    border-radius: 10px;
+    font-size: 14px;
+    cursor: pointer;
+    font-weight: bold;
+    transition: transform 0.2s;
+  }
+  .btn:hover { transform: scale(1.04); }
+  .btn-set    { background: #22c55e; color: white; }
+  .setpoint-display {
+    text-align: center;
+    font-size: 13px;
+    color: #94a3b8;
+  }
+  .right-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .chart-box {
+    background: #1e293b;
+    border-radius: 20px;
+    padding: 20px;
+    flex: 1;
+  }
+  .chart-box canvas {
+    width: 100% !important;
+  }
+  h3 { margin: 0 0 6px 0; font-size: 14px; color: #94a3b8; }
+</style>
+</head>
+<body>
+
+<div class="container">
+
+  <!-- PANEL IZQUIERDO -->
+  <div class="panel">
+
+    <h2 style="margin:0; font-size:16px;">🧪 Microfluidic Lab</h2>
+
+    <!-- Temperatura canal (principal) -->
+    <div class="temp-principal" id="tCanal">--°C</div>
+    <div class="temp-label">Temperatura Canal (Control PID)</div>
+
+    <!-- 4 sensores -->
+    <h3>SENSORES</h3>
+    <div class="sensores-grid">
+      <div class="sensor-card">
+        <div class="valor" id="s-canal" style="color:#38bdf8;">--</div>
+        <div class="nombre">🌊 Canal</div>
+      </div>
+      <div class="sensor-card">
+        <div class="valor" id="s-exterior" style="color:#a78bfa;">--</div>
+        <div class="nombre">🌍 Exterior</div>
+      </div>
+      <div class="sensor-card">
+        <div class="valor" id="s-calefactor" style="color:#ef4444;">--</div>
+        <div class="nombre">🔥 Calefactor</div>
+      </div>
+      <div class="sensor-card">
+        <div class="valor" id="s-enfriador" style="color:#3b82f6;">--</div>
+        <div class="nombre">❄️ Enfriador</div>
+      </div>
+    </div>
+
+    <!-- PWM bars -->
+    <h3>ACTUADORES</h3>
+    <div class="pwm-bar-container">
+      <div class="pwm-label">🔥 Calefacción: <span id="pwmCalorVal">0</span>%</div>
+      <div style="background:#1e293b; border-radius:5px; height:10px;">
+        <div class="pwm-bar bar-calor" id="barCalor"></div>
+      </div>
+    </div>
+    <div class="pwm-bar-container">
+      <div class="pwm-label">❄️ Enfriamiento: <span id="pwmFrioVal">0</span>%</div>
+      <div style="background:#1e293b; border-radius:5px; height:10px;">
+        <div class="pwm-bar bar-frio" id="barFrio"></div>
+      </div>
+    </div>
+
+    <div class="error-display">Error PID: <strong id="errorPID">--</strong> °C</div>
+
+    <hr class="divider">
+
+    <!-- Control setpoint -->
+    <h3>SETPOINT</h3>
+    <div class="input-group">
+      <input type="number" id="targetTempInput" placeholder="°C" step="0.5" min="0" max="100">
+      <button class="btn btn-set" onclick="setTemp()">SET</button>
+    </div>
+    <div class="setpoint-display">Activo: <strong id="setpointDisplay">--</strong> °C</div>
+
+  </div>
+
+  <!-- PANEL DERECHO -->
+  <div class="right-panel">
+    <div class="chart-box">
+      <h3>📈 TEMPERATURAS EN TIEMPO REAL</h3>
+      <canvas id="chart"></canvas>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// Firebase config
+var firebaseConfig = {
+  apiKey: "AIzaSyA34FQLSiy82IWJFkbkfTes56K-AQfm_UA",
+  authDomain: "microfluido.firebaseapp.com",
+  databaseURL: "https://microfluido-default-rtdb.firebaseio.com",
+  projectId: "microfluido",
+  storageBucket: "microfluido.firebasestorage.app",
+  messagingSenderId: "965568429683",
+  appId: "1:965568429683:web:2e8d2b75d1b08a1cc33406"
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+// Gráfica con 5 datasets: 4 sensores + setpoint
+const ctx = document.getElementById('chart').getContext('2d');
+const MAX_PUNTOS = 60;
+
+const chart = new Chart(ctx, {
+  type: 'line',
+  data: {
+    labels: [],
+    datasets: [
+      { label: 'Canal',      data: [], borderColor: '#38bdf8', backgroundColor: 'transparent', borderWidth: 2, pointRadius: 0, tension: 0.3 },
+      { label: 'Exterior',   data: [], borderColor: '#a78bfa', backgroundColor: 'transparent', borderWidth: 2, pointRadius: 0, tension: 0.3 },
+      { label: 'Calefactor', data: [], borderColor: '#ef4444', backgroundColor: 'transparent', borderWidth: 2, pointRadius: 0, tension: 0.3 },
+      { label: 'Enfriador',  data: [], borderColor: '#3b82f6', backgroundColor: 'transparent', borderWidth: 2, pointRadius: 0, tension: 0.3 },
+      { label: 'Setpoint',   data: [], borderColor: '#22c55e', backgroundColor: 'transparent', borderWidth: 2, borderDash: [6,3], pointRadius: 0, tension: 0 }
+    ]
+  },
+  options: {
+    animation: false,
+    responsive: true,
+    scales: {
+      x: { ticks: { color: '#94a3b8', maxTicksLimit: 8 }, grid: { color: '#1e293b' } },
+      y: { ticks: { color: '#94a3b8' }, grid: { color: '#334155' } }
+    },
+    plugins: {
+      legend: { labels: { color: 'white', boxWidth: 14 } }
+    }
+  }
+});
+
+function agregarPunto(tCanal, tExterior, tCalefactor, tEnfriador, sp) {
+  const hora = new Date().toLocaleTimeString();
+  const datasets = chart.data.datasets;
+
+  chart.data.labels.push(hora);
+  datasets[0].data.push(tCanal);
+  datasets[1].data.push(tExterior);
+  datasets[2].data.push(tCalefactor);
+  datasets[3].data.push(tEnfriador);
+  datasets[4].data.push(sp);
+
+  // Mantener ventana de MAX_PUNTOS
+  if (chart.data.labels.length > MAX_PUNTOS) {
+    chart.data.labels.shift();
+    datasets.forEach(d => d.data.shift());
+  }
+
+  chart.update();
+}
+
+// Escuchar datos desde Firebase
+db.ref("sistema").on("value", snapshot => {
+  const data = snapshot.val();
+  if (!data) return;
+
+  const tCanal      = data.tCanal      ?? null;
+  const tExterior   = data.tExterior   ?? null;
+  const tCalefactor = data.tCalefactor ?? null;
+  const tEnfriador  = data.tEnfriador  ?? null;
+  const sp          = data.setpoint    ?? null;
+  const pwmCalor    = data.pwmCalor    ?? 0;
+  const pwmFrio     = data.pwmFrio     ?? 0;
+  const error       = data.error       ?? null;
+
+  // Panel principal
+  document.getElementById('tCanal').innerText      = tCanal      != null ? tCanal.toFixed(2) + '°C' : '--°C';
+  document.getElementById('s-canal').innerText     = tCanal      != null ? tCanal.toFixed(2)      : '--';
+  document.getElementById('s-exterior').innerText  = tExterior   != null ? tExterior.toFixed(2)   : '--';
+  document.getElementById('s-calefactor').innerText= tCalefactor != null ? tCalefactor.toFixed(2) : '--';
+  document.getElementById('s-enfriador').innerText = tEnfriador  != null ? tEnfriador.toFixed(2)  : '--';
+
+  // PWM
+  document.getElementById('pwmCalorVal').innerText  = pwmCalor.toFixed(1);
+  document.getElementById('pwmFrioVal').innerText   = pwmFrio.toFixed(1);
+  document.getElementById('barCalor').style.width   = pwmCalor + '%';
+  document.getElementById('barFrio').style.width    = pwmFrio  + '%';
+
+  // Error y setpoint
+  document.getElementById('errorPID').innerText      = error != null ? error.toFixed(2) : '--';
+  document.getElementById('setpointDisplay').innerText = sp  != null ? sp.toFixed(1)    : '--';
+
+  // Gráfica
+  if (tCanal != null) {
+    agregarPunto(tCanal, tExterior, tCalefactor, tEnfriador, sp);
+  }
+});
+
+// Enviar setpoint a Firebase
+function setTemp() {
+  const val = parseFloat(document.getElementById('targetTempInput').value);
+  if (isNaN(val)) return;
+  db.ref("control/targetTemp").set(val);
+}
+</script>
+
+</body>
+</html>
